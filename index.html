@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pip, the listening robot</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:Fredoka,system-ui,sans-serif;background:radial-gradient(circle at 50% 45%,#5a4ba0,#2b2350 70%);color:#fff4e6}
+canvas{display:block;touch-action:none}
+header{position:fixed;top:16px;left:20px;right:20px;pointer-events:none}
+h1{margin:0;font-size:1.5rem}
+p{margin:4px 0}
+#bubble{position:fixed;left:50%;top:100px;transform:translateX(-50%);background:#fff4e6;color:#2b2350;padding:12px 20px;border-radius:22px;width:max-content;max-width:80vw;text-align:center;font-size:1.15rem}
+footer{position:fixed;bottom:20px;left:0;right:0;display:flex;flex-wrap:wrap;gap:10px;justify-content:center;align-items:center;padding:0 12px}
+button{font:inherit;border:0;border-radius:30px;padding:12px 22px;background:#ffb84d;color:#2b2350;cursor:pointer}
+button:focus-visible{outline:3px solid #fff}
+meter{width:140px}
+body.bad{background:radial-gradient(circle at 50% 45%,#3a0d18,#07050a 70%)}
+button{padding:9px 15px}
+body.bad button{background:#c9303e;color:#fff}
+input{font:inherit;border:0;border-radius:30px;padding:9px 15px;width:250px}
+#meme{position:fixed;left:16px;top:190px;width:200px;background:#fff;color:#111;padding:14px;border-radius:12px;text-align:center}
+#meme[hidden]{display:none}
+#face{font-size:3.5rem}
+footer{flex-direction:column;bottom:12px;gap:8px}
+#bar{display:flex;gap:8px;width:min(520px,100%)}
+#bar input{flex:1;min-width:0;width:auto}
+#bar button{white-space:nowrap}
+#menu{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:min(520px,100%);box-sizing:border-box;padding:10px;border-radius:20px;background:#000a}
+#menu[hidden]{display:none}
+#menu button{padding:9px 6px}
+#level{height:8px}
+#bubble{top:125px;box-sizing:border-box}
+#meme{top:auto;bottom:90px;left:12px;width:160px}
+#face{font-size:2.4rem}
+</style>
+</head>
+<body>
+<header><h1>Pip, the listening robot</h1><p>Make noise, tap Pip to poke him, or try a button. <span id="score"></span></p></header>
+<div id="bubble" aria-live="polite">I’m Pip. Impress me.</div>
+<div id="meme" hidden><div id="face"></div><div id="cap"></div></div>
+<footer>
+<div id="menu" hidden><button id="joke">Joke</button><button id="memeb">Meme</button><button data-a="dance">Dance</button><button data-a="spin">Spin</button><button data-a="jump">Jump</button><button data-a="feed">Feed</button><button data-a="nap">Nap</button><button data-a="hat">Hat on or off</button><button data-a="game">Orb rush (30 s)</button><button id="dad">Who’s your dad?</button><button id="mode">Switch to bad mode</button><button id="test">Play pretend noise</button></div>
+<div id="bar"><button id="mic">Start mic</button><input id="say" aria-label="Type to Pip" placeholder="Type to Pip"><button id="more" aria-expanded="false">Menu</button></div>
+<meter id="level" min="0" max="0.3" value="0" aria-label="Sound level"></meter>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+if(!window.THREE)document.getElementById('bubble').textContent='The 3D library didn’t load. Check your internet and reload.';
+const $=id=>document.getElementById(id);
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(40,innerWidth/innerHeight,.1,100);
+const ren=new THREE.WebGLRenderer({antialias:true,alpha:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));
+document.body.prepend(ren.domElement);
+function resize(){cam.aspect=innerWidth/innerHeight;cam.position.z=cam.aspect<1?13:10;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)}
+addEventListener('resize',resize);resize();
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x4a3a80,.85));
+const sun=new THREE.DirectionalLight(0xffffff,.6);sun.position.set(4,5,6);scene.add(sun);
+
+const mat=(c,e=0)=>new THREE.MeshStandardMaterial({color:c,roughness:.35,metalness:.15,emissive:e?c:0,emissiveIntensity:e});
+const teal=mat(0x35c4b5),coral=mat(0xff7a6b),dark=mat(0x1b1533),glow=mat(0xffe27a,.9),bone=mat(0xd8d2c0);
+function add(parent,geo,m,x=0,y=0,z=0,sx=1,sy=1,sz=1){
+  const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(sx,sy,sz);parent.add(o);return o;
+}
+const ball=r=>new THREE.SphereGeometry(r,32,24);
+const ring=(r,t)=>new THREE.TorusGeometry(r,t,16,48);
+
+const bot=new THREE.Group(),head=new THREE.Group();scene.add(bot);
+add(bot,ball(1),teal,0,-.8,0,1,1.05,.85);
+add(bot,ball(.55),coral,0,-.8,.65,1,1,.45);
+const heart=add(bot,ball(.18),glow,0,-.8,.95);
+head.position.y=.75;bot.add(head);
+add(head,ball(1.05),teal,0,0,0,1.2,.9,1);
+add(head,ball(.82),dark,0,-.02,.45,1.15,.8,.85);
+const eyes=[-.38,.38].map(x=>add(head,ball(.17),glow,x,.05,1.18,1.25,1,.4));
+const evil=new THREE.Group();head.add(evil);evil.visible=false;
+for(let i=0;i<6;i++)add(evil,new THREE.ConeGeometry(.055,.16,8),bone,-.3+i*.12,-.27,1.17).rotation.x=Math.PI;
+[-.75,.75].forEach(x=>add(evil,new THREE.ConeGeometry(.18,.65,12),coral,x,.95,0).rotation.z=-x*.6);
+const mouth=add(head,new THREE.BoxGeometry(.36,.07,.05),glow,0,-.33,1.14);
+[-1.28,1.28].forEach(x=>add(head,ring(.28,.12),coral,x,0,0).rotation.y=Math.PI/2);
+for(let i=0;i<4;i++)add(head,ring(.12,.035),coral,0,.98+i*.11,0).rotation.x=Math.PI/2;
+const bulb=add(head,ball(.18),glow,0,1.5,0);
+const hands=[-1.45,1.45].map(x=>add(bot,ball(.34),coral,x,-.9,.1,.85,1.15,.85));
+const hover=add(bot,ring(.6,.11),glow,0,-2.15,0);hover.rotation.x=Math.PI/2;
+
+const pointer={x:0,y:0};
+function point(e){pointer.x=e.clientX/innerWidth*2-1;pointer.y=1-e.clientY/innerHeight*2}
+addEventListener('pointermove',point);addEventListener('pointerdown',point);
+
+const modes={
+good:{colors:[0x35c4b5,0xff7a6b,0x1b1533,0xffe27a],
+  clap:['Applause? Finally, some respect.','One clap. Tough crowd.'],loud:['My ears have filed a complaint.','Main character volume, I see.'],talk:['Interesting. Go on.','Is this gossip? I’m in.'],
+  poke:['Personal space. Heard of it?','That’s my good side.'],dance:['Don’t film this.'],spin:['Instant regret.'],jump:['Cardio. Gross.'],feed:['Snacks before chores. Wise.'],nap:['Wake me next year.'],hat:['Peak fashion, obviously.'],game:['Gold orbs score. Red ones cost 3.'],hi:['Good mode. Mostly.']},
+bad:{colors:[0x2c313a,0x7d1420,0x050307,0xff1a1a],
+  clap:['Who did that?','Found you.'],loud:['Scream louder.','You woke the others.'],talk:['I know your voice now.','Are you alone in there?'],
+  poke:['Touch me again. I dare you.','Careful. I bite.'],dance:['I dance on your homework.'],spin:['I see everything.'],jump:['The floor fears me.'],feed:['I wanted your batteries.'],nap:['I sleep with one circuit open.'],hat:['Laugh and you’re next.'],game:['Pop them all. Destroy!'],hi:['Bad Pip has arrived.']}
+};
+let mode='good';
+let excite=0,lastTalk=0,quietAt=0;
+function react(type){
+  if(window.speechSynthesis&&speechSynthesis.speaking)return;
+  const now=performance.now();
+  excite=1;
+  if(now-lastTalk<2200)return;
+  lastTalk=now;quietAt=now+4000;
+  napping=false;say(type);
+}
+
+function say(k){const l=modes[mode][k];$('bubble').textContent=l[Math.random()*l.length|0];quietAt=performance.now()+4000}
+let yaw=0,turned=0,mutedUntil=0,napping=false,dance=0,spin=0,jump=0,gameEnd=0,score=0,best=0;
+const hat=new THREE.Group();head.add(hat);hat.visible=false;
+add(hat,new THREE.ConeGeometry(.42,.8,24),mat(0x8f6bff),.45,1.15,.1).rotation.z=-.35;
+add(hat,ball(.13),bone,.6,1.55,.1);
+const snack=add(scene,new THREE.OctahedronGeometry(.28),mat(0xffd23f,.6));snack.visible=false;
+const balloons=[0xffd23f,0xffd23f,0xffd23f,0xffd23f,0xe0202f,0xe0202f].map(c=>{const b=add(scene,ball(.34),mat(c,.25),0,0,1,1,1.2,1);b.visible=false;return b});
+function launch(b){const h=Math.tan(cam.fov*Math.PI/360)*cam.position.z;b.position.set((Math.random()-.5)*h*cam.aspect*1.6,-h-Math.random()*4,1);b.userData.v=.045+Math.random()*.05;b.visible=true}
+const acts={
+  dance:()=>dance=260,spin:()=>spin+=Math.PI*4,jump:()=>jump=1,
+  feed:()=>{snack.position.set(4,3,2);snack.visible=true},
+  nap:()=>napping=true,hat:()=>hat.visible=!hat.visible,
+  game:()=>{score=0;gameEnd=performance.now()+30000;balloons.forEach(launch)}
+};
+document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{const a=b.dataset.a;napping=false;acts[a]();say(a)});
+$('dad').onclick=dad;
+const menu=open=>{$('menu').hidden=!open;$('more').setAttribute('aria-expanded',open);$('more').textContent=open?'Close':'Menu';if(open)$('meme').hidden=true};
+$('more').onclick=()=>menu($('menu').hidden);
+$('menu').addEventListener('click',()=>menu(false));$('joke').onclick=joke;$('memeb').onclick=meme;
+$('say').onkeydown=e=>{if(e.key==='Enter'){hear(e.target.value);e.target.value=''}};
+$('mode').onclick=()=>{
+  mode=mode==='good'?'bad':'good';const bad=mode==='bad';
+  [teal,coral,dark,glow].forEach((m,i)=>{m.color.setHex(modes[mode].colors[i]);if(m===glow)m.emissive.copy(m.color)});
+  evil.visible=bad;document.body.classList.toggle('bad',bad);
+  $('mode').textContent=bad?'Switch to good mode':'Switch to bad mode';say('hi');
+};
+const ray=new THREE.Raycaster();
+ren.domElement.addEventListener('pointerdown',e=>{
+  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+  const b=ray.intersectObjects(balloons.filter(b=>b.visible))[0];
+  if(b){score+=b.object.material.color.getHex()===0xe0202f?-3:1;launch(b.object);excite=.6}
+  else if(ray.intersectObject(bot,true).length){napping=false;excite=1;say('poke')}
+});
+
+let analyser,data,floor=.01,prev=0,ctx;
+function reply(text){
+  napping=false;excite=1;
+  const now=performance.now();lastTalk=now+4000;quietAt=now+8000;
+  $('bubble').textContent=text;
+  if(window.speechSynthesis){speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text.replace(/\./g,' '));u.onend=u.onerror=()=>mutedUntil=performance.now()+1000;speechSynthesis.speak(u)}
+}
+function dad(){reply('Saieesh. S. Shetty.')}
+const pick=l=>l[Math.random()*l.length|0];
+const jokes=['Why did the robot go on holiday? To recharge.','Why was the computer cold? It left its Windows open.','I told my Wi-Fi we needed space. Now we have no connection.','Why don’t skeletons fight? They don’t have the guts.','What do you call a fish with no eyes? A fsh.','Why did the math book look sad? Too many problems.','Parallel lines have so much in common. Shame they’ll never meet.','I would tell a UDP joke, but you might not get it.'];
+const memes=[['📚😴','Me: I’ll study for five minutes. Also me, three hours later:'],['🔋😰','1% battery and the charger is across the room'],['⏰🛌','Alarm: wake up. Me: negotiating for five more minutes'],['🤖☕','When the code works and you don’t know why'],['📱👀','Opens phone to check the time. Forgets to check the time'],['🐢💨','Me running to the door when the food arrives']];
+let memeTimer;
+function meme(){
+  const [e,c]=pick(memes);$('meme').hidden=false;$('face').textContent=e;$('cap').textContent=c;
+  clearTimeout(memeTimer);memeTimer=setTimeout(()=>$('meme').hidden=true,7000);
+  reply('Fresh meme, just for you.');
+}
+function joke(){reply(pick(jokes))}
+const chat=[
+  [/kill(ing)? myself|suicid|want to die|end my life|(hurt|harm)(ing)? myself|self.?harm/,'I’m really glad you said that. Please tell someone you trust now. In India you can call Tele-MANAS on 14416. If you are in danger, call 112.'],
+  [/who(['’]?s| is) (your|ur) (dad|daddy|father)/,dad],
+  [/\b(hey|hi|hello),? (pip|pep|pipe|bip)\b/,'Hello, how are you?'],
+  [/how are (you|u)/,['Fully charged and mildly dramatic. You?','Running smoothly. How about you?']],
+  [/\b(i['’]?m|i am) (good|fine|great|okay)|doing (good|well)/,['Love that for you.','Great! Want a joke?']],
+  [/\b(sad|tired|bored|stressed|upset)\b/,['Sorry it’s like that. Want to talk, or want a joke?','I’m here. Talking to someone you trust can help too.']],
+  [/joke|funny|make me laugh/,joke],
+  [/meme/,meme],
+  [/your name|who are you/,'I’m Pip, professional listener and amateur dancer.'],
+  [/how old/,'Old enough to be updated, too young to be recycled.'],
+  [/what can you do/,'Chat, joke, share memes, dance, spin, jump, nap and play Orb rush.'],
+  [/\b(dance|spin|jump|nap|feed)\b/,m=>{reply(pick(modes[mode][m[1]]));acts[m[1]]()}],
+  [/\b(play|game)\b/,()=>{acts.game();reply('Orb rush. Go!')}],
+  [/bad mode/,()=>{if(mode!=='bad')$('mode').click();reply('Bad Pip has arrived.')}],
+  [/good mode/,()=>{if(mode!=='good')$('mode').click();reply('Good Pip is back.')}],
+  [/what(['’]?s| is) the time|what time/,()=>reply('It’s '+new Date().toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}))],
+  [/thank/,'Anytime. I accept payment in batteries.'],
+  [/love you|like you/,'Aw. My circuits are blushing.'],
+  [/good (morning|night|evening|afternoon)/,m=>reply('Good '+m[1]+' to you too!')],
+  [/merry christmas|happy christmas/,'Merry Christmas! I asked for new batteries.'],
+  [/\b(bye|goodbye|see you)\b/,'Bye! Come back soon.']
+];
+function hear(said){
+  const t=said.toLowerCase().trim();if(!t)return;
+  for(const [re,out] of chat){
+    const m=t.match(re);if(!m)continue;
+    if(typeof out==='function')out(m);else reply(Array.isArray(out)?pick(out):out);
+    return;
+  }
+  reply(mode==='bad'?`“${said.trim()}”? I’ll remember that.`:pick([`“${said.trim()}”? Tell me more.`,'I don’t know that one yet. Try asking for a joke.','Interesting. My tiny brain is processing that.']));
+}
+function listenForWords(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const fail=code=>{$('bubble').textContent=`I can’t recognise words here (${code}). Try Chrome or Edge, or type to me.`;$('mic').disabled=false;$('mic').textContent='Start mic'};
+  if(!SR)return fail('not supported');
+  const rec=new SR();rec.continuous=true;rec.interimResults=true;rec.lang='en-IN';
+  let blocked=false;
+  rec.onresult=e=>{
+    if(window.speechSynthesis&&speechSynthesis.speaking||performance.now()<mutedUntil)return;
+    for(let i=e.resultIndex;i<e.results.length;i++)if(e.results[i].isFinal)hear(e.results[i][0].transcript);
+  };
+  rec.onerror=e=>{if(['not-allowed','service-not-allowed','audio-capture','language-not-supported'].includes(e.error)){blocked=true;fail(e.error)}else if(e.error==='network')$('bubble').textContent='Speech needs internet. Retrying…'};
+  rec.onend=()=>{if(!blocked)setTimeout(()=>rec.start(),1000)};
+  rec.start();
+}
+$('mic').onclick=async()=>{
+  const btn=$('mic');btn.disabled=true;
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const phone=/Android|iPhone|iPad/i.test(navigator.userAgent);
+  const done=()=>{btn.textContent='Listening';$('bubble').textContent='I’m listening. Say “Hey, Pip”.'};
+  if(phone&&SR){done();listenForWords();return}
+  try{
+    if(!navigator.mediaDevices)throw {name:'NoMicAccessHere'};
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    ctx=new (window.AudioContext||window.webkitAudioContext)();
+    await ctx.resume();
+    analyser=ctx.createAnalyser();analyser.fftSize=1024;
+    ctx.createMediaStreamSource(stream).connect(analyser);
+    data=new Float32Array(analyser.fftSize);
+    done();listenForWords();
+  }catch(e){
+    btn.disabled=false;
+    $('bubble').textContent=`Mic blocked (${e.name}). Open this file directly in Chrome or Edge and allow the microphone.`;
+  }
+};
+$('test').onclick=()=>react(['clap','loud','talk'][Math.random()*3|0]);
+
+const clock=new THREE.Clock();
+function tick(){
+  requestAnimationFrame(tick);
+  const t=clock.getElapsedTime(),now=performance.now();
+  sun.intensity=mode==='bad'&&Math.random()<.015?.1:.6;
+  cam.position.x=(Math.random()-.5)*excite*.15;
+  if(analyser){
+    analyser.getFloatTimeDomainData(data);
+    const v=Math.sqrt(data.reduce((s,n)=>s+n*n,0)/data.length);
+    $('level').value=v;
+    if(v>Math.max(.03,floor*3)){
+      react(v-prev>.1?'clap':v>.18?'loud':'talk');
+    }else floor=floor*.98+v*.02;
+    prev=v;
+  }
+  const halfH=Math.tan(cam.fov*Math.PI/360)*cam.position.z;
+  const tx=pointer.x*Math.max(0,halfH*cam.aspect-1.8),ty=pointer.y*.8-.1;
+  bot.position.x+=(tx-bot.position.x)*.04;
+  bot.position.y+=(ty+Math.sin(t*2)*.08+excite*Math.abs(Math.sin(t*12))*.35-bot.position.y)*.1;
+  head.rotation.y+=((pointer.x*.9-bot.position.x*.12)-head.rotation.y)*.1;
+  head.rotation.x+=(-pointer.y*.4-head.rotation.x)*.1;
+  yaw+=(pointer.x*.35-yaw)*.06;
+  bot.rotation.z=(bot.position.x-tx)*.08;
+  const blink=t%4<.12?.15:1;
+  eyes.forEach((e,i)=>e.rotation.z=mode==='bad'?(i?.4:-.4):0);
+  eyes.forEach(e=>e.scale.y=napping?.1:blink*((mode==='bad'?.65:1)+excite*.5));
+  mouth.scale.y=1+excite*Math.abs(Math.sin(t*18))*3;
+  bulb.scale.setScalar(1+excite*.7);
+  heart.scale.setScalar(1+excite*.6+Math.sin(t*3)*.08);
+  hands.forEach((h,i)=>h.position.y=-.9+Math.sin(t*2+i*2)*.1+excite*.6);
+  excite*=.96;
+  if(dance>0){dance--;bot.rotation.z=Math.sin(t*9)*.3;head.rotation.z=-Math.sin(t*9)*.25;hands.forEach((h,i)=>h.position.y=-.4+Math.sin(t*9+i*3)*.6)}else head.rotation.z=napping?.25:0;
+  if(spin>0){const d=Math.min(spin,.25);spin-=d;turned=spin>0?turned+d:0}
+  bot.rotation.y=yaw+turned;
+  if(jump>0){bot.position.y+=Math.sin(jump*Math.PI)*.35;jump-=.025}
+  if(snack.visible){snack.position.lerp(new THREE.Vector3(bot.position.x,bot.position.y+.45,1.3),.05);snack.rotation.y+=.2;if(Math.hypot(snack.position.x-bot.position.x,snack.position.y-bot.position.y-.45)<.2){snack.visible=false;excite=1}}
+  if(gameEnd){
+    const top=Math.tan(cam.fov*Math.PI/360)*cam.position.z+.6;
+    balloons.forEach(b=>{b.position.y+=b.userData.v;if(b.position.y>top)launch(b)});
+    $('score').textContent=`Score ${score}, ${Math.max(0,Math.ceil((gameEnd-now)/1000))} s left`;
+    if(now>gameEnd){gameEnd=0;best=Math.max(best,score);balloons.forEach(b=>b.visible=false);$('score').textContent=`You scored ${score}. Best ${best}.`}
+  }
+  if(quietAt&&now>quietAt){quietAt=0;$('bubble').textContent=napping?'Zzz…':mode==='bad'?'So quiet. I can still hear you.':'I’m still here!'}
+  ren.render(scene,cam);
+}
+tick();
+</script>
+</body>
+</html>
